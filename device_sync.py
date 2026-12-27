@@ -9,7 +9,7 @@ REQUIREMENTS
     SBXPC_DLL_PATH at it. It's in the SDK zip at:
       Sample_M50/Java_SBXPCSample/SBXPCSample/SBXPCDLL64.dll
     Use SBXPCDLL.dll instead if you're running 32-bit Python.
-  - Same .env this project's app.py already uses (AMS_DB_DRIVER/SERVER/NAME/
+  - Same .env this project's main.py already uses (AMS_DB_DRIVER/SERVER/NAME/
     USER/PASSWORD), plus these additional keys (all optional, shown with
     their defaults):
       SBXPC_DLL_PATH=SBXPCDLL64.dll

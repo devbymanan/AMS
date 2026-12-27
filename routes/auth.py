@@ -1,25 +1,13 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_user, logout_user, login_required
 from models.models import User
-from extensions import db
-from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.security import check_password_hash
 
 bp = Blueprint("auth", __name__)
 
 
 @bp.route("/login", methods=["GET", "POST"])
 def login():
-    try:
-        # Create default admin if Users table is empty
-        if User.query.count() == 0:
-            admin = User(
-                username="admin", password_hash=generate_password_hash("admin123")
-            )
-            db.session.add(admin)
-            db.session.commit()
-    except Exception:
-        pass
-
     if request.method == "POST":
         username = request.form.get("username")
         password = request.form.get("password")
