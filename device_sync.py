@@ -329,33 +329,32 @@ def sync():
     conn = db_connect()
     cursor = conn.cursor()
 
-    # Map device user_id (EnrollNumber) -> EmployeeID via EmployeeCode
-    cursor.execute(
-        "SELECT EmployeeID, EmployeeCode FROM employees WHERE EmployeeCode IS NOT NULL"
-    )
-    code_to_employee = {
-        str(row.EmployeeCode): row.EmployeeID for row in cursor.fetchall()
-    }
+    # The device's user_id (EnrollNumber) must match an EmployeeCode.
+    # Attendance.EmployeeID stores that code, not Employees.EmployeeID: the
+    # web pages and the report trigger both match on it.
+    cursor.execute("SELECT EmployeeCode FROM Employees")
+    known_codes = {str(row.EmployeeCode) for row in cursor.fetchall()}
 
     inserted, skipped_dupe, skipped_unmapped = 0, 0, 0
 
     for rec in records:
-        employee_id = code_to_employee.get(rec["user_id"])
-        if not employee_id:
+        employee_code = rec["user_id"]
+        if employee_code not in known_codes:
             skipped_unmapped += 1
             continue
 
         cursor.execute(
             "SELECT 1 FROM Attendance WHERE EmployeeID = ? AND PunchTime = ?",
-            (employee_id, rec["punch_time"]),
+            (employee_code, rec["punch_time"]),
         )
         if cursor.fetchone():
             skipped_dupe += 1
             continue
 
         cursor.execute(
-            "INSERT INTO Attendance (EmployeeID, PunchTime) VALUES (?, ?)",
-            (employee_id, rec["punch_time"]),
+            "INSERT INTO Attendance (EmployeeID, PunchTime, Source) "
+            "VALUES (?, ?, 'Device')",
+            (employee_code, rec["punch_time"]),
         )
         inserted += 1
 
