@@ -1,6 +1,6 @@
 # Attendance Management System (AMS)
 
-A web app for managing employees, shifts, rosters and attendance. It reads fingerprint punches from a ZKTeco terminal, stores them in SQL Server, and shows who was on time and who was late.
+A web app for managing employees, shifts, rosters and attendance. It takes fingerprint punches from ZKTeco's ZKBioTime software, stores them in its own SQL Server database, and shows who was on time and who was late.
 
 I built it as my internship project at Expert Tech Solutions, Lahore (June to August 2026).
 
@@ -12,20 +12,21 @@ I built it as my internship project at Expert Tech Solutions, Lahore (June to Au
 
 ```mermaid
 flowchart LR
-    A[ZKTeco terminal] -->|TCP/IP| B[device_sync.py]
-    B -->|new punches only| C[(SQL Server)]
-    C -->|trigger| D[Daily report]
-    C --> E[Flask web app]
-    D --> E
-    E --> F[Browser]
+    A[ZKTeco terminal] --> B[(ZKBioTime database)]
+    B -->|new punches| C[RawTransactions]
+    subgraph AMS database
+        C -->|trigger 1| D[Attendance]
+        D -->|trigger 2| E[Daily report]
+    end
+    D --> F[Flask web app]
+    E --> F
 ```
 
-1. An employee scans a finger, and the terminal stores the punch with their enrolment number.
-2. `device_sync.py` connects to the terminal through the manufacturer's Windows DLL and reads its log.
-3. Each enrolment number is matched to an employee code. Unknown numbers are counted and reported.
-4. Punches that are already saved are skipped, so the sync can run again and again.
-5. A database trigger updates that day's check-in, check-out, late minutes and overtime.
-6. The web app shows the result.
+1. An employee scans a finger, and ZKBioTime (ZKTeco's own software) saves the punch in its database.
+2. New punches are copied into the `RawTransactions` table in the AMS database.
+3. The first trigger copies each one into `Attendance`, if the employee exists in AMS and the punch isn't already there.
+4. The second trigger updates that day's check-in, check-out, late minutes and overtime.
+5. The web app reads only from the AMS database, so it never touches ZKBioTime's.
 
 ![Daily report with late minutes and overtime](docs/reports.png)
 
@@ -39,9 +40,9 @@ flowchart LR
 
 ## Details worth knowing
 
-- **Reading punches another program has already read.** The terminal marks each record once it's read, so a normal request returns nothing if another client got there first. The sync asks for all records instead, and skips the ones already saved.
-- **Calling a Windows DLL from Python.** The terminal's SDK has no Python version, so `device_sync.py` calls its functions directly with `ctypes`.
-- **No silent data loss.** Punches from unknown enrolment numbers are counted and reported, and the terminal keeps its own copy of the log.
+- **The database does the work.** Triggers run as part of saving a punch, so the report is up to date without a scheduled job.
+- **No duplicates.** Each punch keeps its ZKBioTime transaction ID, and a punch whose ID is already saved is skipped.
+- **An optional direct route.** `device_sync.py` reads a terminal over TCP/IP without ZKBioTime, by calling the manufacturer's Windows DLL through `ctypes`. It has been tested with simulated punches, not yet on a real terminal.
 
 ## Tech
 
@@ -65,10 +66,12 @@ You need Windows, Python 3, SQL Server and ODBC Driver 17.
    ```
 5. Optional: add sample data with `seed.py`.
 
-To sync a real terminal, get `SBXPCDLL64.dll` from the ZKTeco SDK, set the `DEVICE_*` values in `.env`, and run `device_sync.py`.
+To use the direct route, get `SBXPCDLL64.dll` from the ZKTeco SDK, set the `DEVICE_*` values in `.env`, and run `device_sync.py`.
 
 ## Limits
 
-- Each sync reads one terminal.
+- The step that copies punches from ZKBioTime into `RawTransactions` isn't in this repository, so a new setup needs its own.
+- The triggers skip punches from employees who aren't in AMS. Those stay in `RawTransactions`.
+- `device_sync.py` reads one terminal per run.
 - There are no automated tests yet.
 - `main.py` starts Flask's development server, which isn't meant for production.
